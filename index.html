@@ -226,6 +226,30 @@ section{display:flex;flex-direction:column;gap:14px}
 .daytype button[aria-selected="true"]{border-color:var(--acc);color:var(--acc);background:var(--acc-soft)}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.trn-chips{display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 14px}
+.trn-chips button{padding:9px 14px;border-radius:99px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:700 13px/1 var(--body);cursor:pointer}
+.trn-chips button[aria-pressed="true"]{background:var(--acc);color:#0a1206;border-color:var(--acc)}
+.trn-chips small{display:block;font-weight:600;font-size:10px;opacity:.7;margin-top:3px}
+.ex{border-top:1px solid var(--line);padding:14px 0}
+.ex:first-of-type{border-top:0;padding-top:0}
+.ex h3{font:700 16px/1.2 var(--body);margin:0}
+.ex .tg{font-size:12px;color:var(--mute);margin:4px 0 8px}
+.ex .tg b{color:var(--acc)}
+.sets{display:grid;grid-template-columns:28px 1fr 1fr;gap:8px;align-items:center}
+.sets .n{font:700 13px/1 var(--body);color:var(--mute);text-align:center}
+.sets input{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);font-size:15px}
+.sets input:focus{border-color:var(--acc);outline:none;box-shadow:0 0 0 3px var(--acc-soft)}
+.sets .hd{font-size:11px;font-weight:600;color:var(--mute)}
+.trn-hist{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+.trn-hist:first-of-type{border-top:0}
+.trn-hist .s{font-size:12px;color:var(--mute)}
+.trn-hist button{background:none;border:0;color:var(--mute);font-size:12px;cursor:pointer;text-decoration:underline}
+.best{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.best div{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:10px}
+.best .l{font-size:11px;font-weight:600;color:var(--mute)}
+.best .v{font:600 22px/1.1 var(--display);margin-top:4px}
+.best .v small{font-size:12px;color:var(--mute)}
 </style>
 </head>
 <body>
@@ -245,6 +269,7 @@ section{display:flex;flex-direction:column;gap:14px}
 
   <nav class="seg" role="tablist">
     <button role="tab" id="t-progress" data-tab="progress" aria-selected="true">Progress</button>
+    <button role="tab" id="t-train" data-tab="train" aria-selected="false">Train</button>
     <button role="tab" id="t-meals" data-tab="meals" aria-selected="false">Food</button>
     <button role="tab" id="t-shop" data-tab="shop" aria-selected="false">Shopping</button>
     <button role="tab" id="t-watch" data-tab="watch" aria-selected="false">Watch</button>
@@ -285,6 +310,8 @@ section{display:flex;flex-direction:column;gap:14px}
       <div class="log" id="log"></div>
     </div>
   </section>
+
+  <section id="train" hidden></section>
 
   <section id="meals" hidden>
     <div class="daytype" role="tablist"><button id="d-train" data-day="train" aria-selected="true">Training day <span>× 5</span></button><button id="d-rest" data-day="rest" aria-selected="false">Rest day <span>× 2</span></button></div>
@@ -410,7 +437,7 @@ const todayISO=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Australia/Br
 // Tabs
 function show(tab){
   document.querySelectorAll(".seg button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===tab));
-  ["progress","meals","shop","watch"].forEach(id=>$("#"+id).hidden=id!==tab);
+  ["progress","train","meals","shop","watch"].forEach(id=>$("#"+id).hidden=id!==tab);
   try{localStorage.setItem("tab",tab)}catch(e){}
 }
 document.querySelectorAll(".seg button").forEach(b=>b.onclick=()=>show(b.dataset.tab));
@@ -629,6 +656,105 @@ let db=null;
 const status=$("#status");
 let writing=Promise.resolve();
 function queue(fn){writing=writing.then(fn).catch(()=>{status.textContent="That change didn't save. Check your connection and try again."});return writing}
+
+// Training plan
+const SESS={
+ push:{name:"Push",ex:[["bench","Barbell bench press",4,6,8],["incdb","Incline dumbbell press",3,8,10],["ohp","Overhead press",3,8,10],["lat","Lateral raise",3,12,15],["tri","Triceps pushdown",3,10,12]]},
+ pull:{name:"Pull",ex:[["row","Barbell row",4,6,8],["pd","Lat pulldown",3,8,10],["cr","Seated cable row",3,10,12],["fp","Face pull",3,12,15],["curl","Dumbbell curl",3,10,12]]},
+ legs:{name:"Legs",ex:[["squat","Back squat",4,6,8],["rdl","Romanian deadlift",3,8,10],["lp","Leg press",3,10,12],["lc","Leg curl",3,10,12],["calf","Standing calf raise",4,12,15]]},
+ upper:{name:"Upper",ex:[["pu","Pull-ups (kg added, 0 if bodyweight)",3,6,10],["dbb","Dumbbell bench press",3,8,10],["csr","Chest-supported row",3,10,12],["dsp","Dumbbell shoulder press",3,10,12],["tri2","Triceps extension",2,10,12],["curl2","Dumbbell curl",2,10,12]]},
+ lower:{name:"Lower",ex:[["dl","Deadlift",3,5,5],["bss","Bulgarian split squat (each leg)",3,8,10],["ht","Hip thrust",3,8,10],["le","Leg extension",3,12,15],["cc","Cable crunch",3,12,15]]}
+};
+const PLANS={5:{1:"push",2:"pull",3:"legs",4:"upper",5:"lower"},4:{1:"upper",2:"lower",4:"upper",5:"lower"}};
+const DOW=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+let trainDays=5,trainSel=null,sessions=[];
+const sessId=(d,k)=>d+"_"+k;
+function planKeys(){return [...new Set(Object.values(PLANS[trainDays]))]}
+function defaultSel(){const k=PLANS[trainDays][toD(todayISO()).getDay()];return k||planKeys()[0]}
+function lastFor(id,exclude){
+  const l=sessions.filter(x=>x.id!==exclude&&x.lifts&&x.lifts[id]&&x.lifts[id].length).sort((a,b)=>a.date<b.date?1:-1)[0];
+  return l?l.lifts[id]:null;
+}
+function e1rm(w,r){return w*(1+r/30)}
+function renderTrain(){
+  const el=$("#train");if(!el)return;
+  if(!trainSel||!planKeys().includes(trainSel))trainSel=defaultSel();
+  const dateEl=$("#tr-date");const date=dateEl?dateEl.value:todayISO();
+  const id=sessId(date,trainSel);
+  const cur=sessions.find(x=>x.id===id);
+  const S=SESS[trainSel];
+  const plan=PLANS[trainDays];
+  const sched=Object.keys(plan).map(d=>`${DOW[d]} ${SESS[plan[d]].name}`).join(", ");
+  const chips=planKeys().map(k=>{const days=Object.keys(plan).filter(d=>plan[d]===k).map(d=>DOW[d]).join("/");return `<button type="button" data-sess="${k}" aria-pressed="${k===trainSel}">${SESS[k].name}<small>${days}</small></button>`}).join("");
+  const exs=S.ex.map(([eid,name,n,lo,hi])=>{
+    const last=lastFor(eid,id);
+    const mine=cur&&cur.lifts&&cur.lifts[eid]||[];
+    let tg=`${n} sets of ${lo===hi?lo:lo+" to "+hi} reps`;
+    if(last){
+      const txt=last.map(x=>`${x.w}x${x.r}`).join(", ");
+      const hit=last.length>=n&&last.every(x=>x.r>=hi);
+      const w=Math.max(...last.map(x=>x.w));
+      tg+=`<br>Last: ${esc(txt)}. `+(hit?`<b>Go up ${w>0?"to "+(w+2.5)+"kg":"2.5kg"}.</b>`:`<b>Same weight, ${hi} reps on every set.</b>`);
+    }else tg+=`<br>No history yet. Pick a weight you can do ${lo} clean reps with.`;
+    let rows=`<span></span><span class="hd">kg</span><span class="hd">Reps</span>`;
+    for(let i=0;i<n;i++){
+      const m=mine[i];const ph=last&&last[i]?last[i]:null;
+      rows+=`<span class="n">${i+1}</span><input inputmode="decimal" type="number" step="0.5" data-ex="${eid}" data-set="${i}" data-f="w" placeholder="${ph?ph.w:""}" value="${m?m.w:""}"><input inputmode="numeric" type="number" step="1" data-ex="${eid}" data-set="${i}" data-f="r" placeholder="${ph?ph.r:""}" value="${m?m.r:""}">`;
+    }
+    return `<div class="ex"><h3>${esc(name)}</h3><div class="tg">${tg}</div><div class="sets">${rows}</div></div>`;
+  }).join("");
+  const best=["bench","squat","dl"].map(eid=>{
+    let b=null;sessions.forEach(x=>(x.lifts&&x.lifts[eid]||[]).forEach(t=>{if(t.w>0&&t.r>0){const e=e1rm(t.w,t.r);if(!b||e>b.e)b={e,w:t.w,r:t.r}}}));
+    return `<div><div class="l">${{bench:"Bench",squat:"Squat",dl:"Deadlift"}[eid]}</div><div class="v num">${b?Math.round(b.e):"–"}<small>${b?" kg est. 1RM":""}</small></div></div>`}).join("");
+  const hist=[...sessions].sort((a,b)=>a.date<b.date?1:-1).slice(0,8).map(x=>{
+    const sets=Object.values(x.lifts||{}).reduce((a,v)=>a+v.length,0);
+    const vol=Object.values(x.lifts||{}).reduce((a,v)=>a+v.reduce((q,t)=>q+t.w*t.r,0),0);
+    return `<div class="trn-hist"><div><b>${fmtDate(x.date)}</b> ${esc(SESS[x.day]?SESS[x.day].name:x.day)}<div class="s">${sets} sets, ${Math.round(vol).toLocaleString("en-AU")}kg lifted</div></div><button type="button" data-del="${x.id}">Delete</button></div>`}).join("")||'<div class="hint">No sessions logged yet.</div>';
+  el.innerHTML=`
+  <div class="card">
+    <div class="card-h"><h2>Plan</h2><span class="aside">Gym at 4:30am</span></div>
+    <div class="trn-chips" id="tr-days"><button type="button" data-n="5" aria-pressed="${trainDays===5}">5 days<small>Push Pull Legs Upper Lower</small></button><button type="button" data-n="4" aria-pressed="${trainDays===4}">4 days<small>Upper Lower x2</small></button></div>
+    <div class="hint" style="margin-top:0">${sched}. Weekends off. Finish each session with your 30 minute indoor walk.</div>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <div class="card-h"><h2>Log a session</h2><span class="aside">Tap the session you are doing</span></div>
+    <div class="trn-chips" id="tr-sess">${chips}</div>
+    <div class="field" style="max-width:200px;margin-bottom:14px"><label for="tr-date">Date</label><input id="tr-date" type="date" value="${date}"></div>
+    <div id="tr-ex">${exs}</div>
+    <button class="btn" id="tr-save" type="button">Save session</button>
+    <div class="hint">Leave a set blank to skip it. Hit the top of the rep range on every set, then add 2.5kg next time (5kg on squat and deadlift if it moved easily).</div>
+  </div>
+  <div class="card" style="margin-top:14px"><div class="card-h"><h2>Best lifts</h2><span class="aside">Estimated 1 rep max</span></div><div class="best">${best}</div></div>
+  <div class="card" style="margin-top:14px"><div class="card-h"><h2>Recent sessions</h2></div>${hist}</div>`;
+}
+$("#train").addEventListener("click",e=>{
+  const n=e.target.closest("[data-n]");
+  if(n){trainDays=+n.dataset.n;trainSel=null;renderTrain();if(db)queue(()=>db.doc("state/train").set({days:trainDays}));return}
+  const k=e.target.closest("[data-sess]");
+  if(k){trainSel=k.dataset.sess;renderTrain();return}
+  const d=e.target.closest("[data-del]");
+  if(d){if(db)queue(()=>db.doc("sessions/"+d.dataset.del).delete());return}
+  if(e.target.id==="tr-save"){
+    if(!db)return;
+    const date=$("#tr-date").value;if(!date)return;
+    const lifts={};
+    SESS[trainSel].ex.forEach(([eid,,n])=>{
+      const arr=[];
+      for(let i=0;i<n;i++){
+        const w=document.querySelector(`[data-ex="${eid}"][data-set="${i}"][data-f="w"]`).value;
+        const r=document.querySelector(`[data-ex="${eid}"][data-set="${i}"][data-f="r"]`).value;
+        if(num(r)!=null&&num(r)>0)arr.push({w:num(w)||0,r:num(r)});
+      }
+      if(arr.length)lifts[eid]=arr;
+    });
+    if(!Object.keys(lifts).length){status.textContent="Enter at least one set first.";return}
+    const sid=sessId(date,trainSel);
+    queue(()=>db.doc("sessions/"+sid).set({date,day:trainSel,lifts})).then(()=>{status.textContent="Session saved."});
+  }
+});
+$("#train").addEventListener("change",e=>{if(e.target.id==="tr-date")renderTrain()});
+renderTrain();
+
 renderProgress();
 setDay("train");
 $("#f-date").value=todayISO();
@@ -643,6 +769,8 @@ $("#w-date").value=todayISO();
   db.collection("weighins").onSnapshot(s=>{weighins=s.docs.map(d=>({id:d.id,...d.data()}));renderProgress();if(!s.metadata.fromCache)done()},()=>{clearTimeout(timer);status.textContent="Couldn't load your weigh-ins. Reload the page to try again."});
   db.collection("days").onSnapshot(s=>{days={};s.docs.forEach(d=>{const v=d.data();days[v.date||d.id]=v});const t=days[todayISO()];if(t&&t.dayType){document.querySelectorAll(".daytype button").forEach(b=>b.setAttribute("aria-selected",b.dataset.day===t.dayType));renderMeals(t.dayType)}renderToday();if(!s.metadata.fromCache)done()},()=>{});
   db.doc("watch/summary").onSnapshot(s=>{watch=s.exists?s.data():null;renderWatch();if(!s.metadata.fromCache)done()},()=>{});
+  db.collection("sessions").onSnapshot(s=>{sessions=s.docs.map(d=>({id:d.id,...d.data()}));renderTrain()},()=>{});
+  db.doc("state/train").onSnapshot(s=>{if(s.exists&&(s.data().days===4||s.data().days===5)){trainDays=s.data().days;trainSel=null}renderTrain()},()=>{});
   db.doc("state/shopping").onSnapshot(s=>{ticked={...((s.exists&&s.data().ticked)||{})};renderShop();if(!s.metadata.fromCache)done()},()=>{});
 })();
 
